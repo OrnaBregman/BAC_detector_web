@@ -1,0 +1,977 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>PrevisionDX BAC Viewer</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@300;400;500;600&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --bg:        #0a0d12;
+    --panel:     #111620;
+    --border:    #1e2535;
+    --accent:    #00e5ff;
+    --accent2:   #ff4d6d;
+    --text:      #c8d0e0;
+    --text-dim:  #5a6478;
+    --text-bright: #edf2ff;
+    --success:   #00c896;
+    --warning:   #ffb347;
+    --radius:    6px;
+    --overlay-color: rgba(0, 229, 255, 0.25);
+    --overlay-border: rgba(0, 229, 255, 0.9);
+  }
+
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+
+  body {
+    background: var(--bg);
+    color: var(--text);
+    font-family: 'IBM Plex Sans', sans-serif;
+    font-size: 13px;
+    height: 100vh;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+  }
+
+  /* ── Header ── */
+  header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 0 20px;
+    height: 48px;
+    background: var(--panel);
+    border-bottom: 1px solid var(--border);
+    flex-shrink: 0;
+  }
+
+  .logo {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    font-family: 'IBM Plex Mono', monospace;
+    font-size: 14px;
+    font-weight: 500;
+    color: var(--text-bright);
+    letter-spacing: 0.05em;
+  }
+
+  .logo-dot {
+    width: 8px; height: 8px;
+    border-radius: 50%;
+    background: var(--accent);
+    box-shadow: 0 0 8px var(--accent);
+  }
+
+  .header-status {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    font-family: 'IBM Plex Mono', monospace;
+    font-size: 11px;
+    color: var(--text-dim);
+  }
+
+  .status-dot {
+    width: 6px; height: 6px;
+    border-radius: 50%;
+    background: var(--text-dim);
+    transition: all 0.3s;
+  }
+  .status-dot.online { background: var(--success); box-shadow: 0 0 6px var(--success); }
+  .status-dot.error  { background: var(--accent2); box-shadow: 0 0 6px var(--accent2); }
+
+  /* ── Layout ── */
+  .app {
+    display: flex;
+    flex: 1;
+    overflow: hidden;
+  }
+
+  /* ── Sidebar ── */
+  .sidebar {
+    width: 260px;
+    background: var(--panel);
+    border-right: 1px solid var(--border);
+    display: flex;
+    flex-direction: column;
+    flex-shrink: 0;
+    overflow-y: auto;
+  }
+
+  .sidebar-section {
+    padding: 16px;
+    border-bottom: 1px solid var(--border);
+  }
+
+  .sidebar-label {
+    font-family: 'IBM Plex Mono', monospace;
+    font-size: 10px;
+    font-weight: 500;
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+    color: var(--text-dim);
+    margin-bottom: 12px;
+  }
+
+  /* Upload zone */
+  .upload-zone {
+    border: 1px dashed var(--border);
+    border-radius: var(--radius);
+    padding: 24px 16px;
+    text-align: center;
+    cursor: pointer;
+    transition: all 0.2s;
+    position: relative;
+  }
+  .upload-zone:hover, .upload-zone.dragover {
+    border-color: var(--accent);
+    background: rgba(0, 229, 255, 0.04);
+  }
+  .upload-zone input {
+    position: absolute; inset: 0; opacity: 0; cursor: pointer;
+  }
+  .upload-icon {
+    font-size: 24px; margin-bottom: 8px;
+    filter: grayscale(1) brightness(0.6);
+  }
+  .upload-zone:hover .upload-icon { filter: none; }
+  .upload-text { color: var(--text-dim); font-size: 12px; line-height: 1.5; }
+  .upload-text strong { color: var(--text); display: block; margin-bottom: 2px; }
+
+  /* Filename display */
+  .file-info {
+    display: none;
+    align-items: center;
+    gap: 8px;
+    padding: 8px 10px;
+    background: rgba(0,229,255,0.06);
+    border: 1px solid rgba(0,229,255,0.2);
+    border-radius: var(--radius);
+    font-family: 'IBM Plex Mono', monospace;
+    font-size: 11px;
+    color: var(--accent);
+    margin-top: 8px;
+  }
+  .file-info.visible { display: flex; }
+
+  /* Sliders & controls */
+  .control-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    margin-bottom: 10px;
+  }
+  .control-label { color: var(--text); font-size: 12px; }
+  .control-value {
+    font-family: 'IBM Plex Mono', monospace;
+    font-size: 11px;
+    color: var(--accent);
+    min-width: 36px;
+    text-align: right;
+  }
+
+  input[type=range] {
+    -webkit-appearance: none;
+    width: 100%;
+    height: 3px;
+    background: var(--border);
+    border-radius: 2px;
+    outline: none;
+    margin-bottom: 14px;
+    cursor: pointer;
+  }
+  input[type=range]::-webkit-slider-thumb {
+    -webkit-appearance: none;
+    width: 14px; height: 14px;
+    border-radius: 50%;
+    background: var(--accent);
+    box-shadow: 0 0 6px rgba(0,229,255,0.5);
+    cursor: pointer;
+  }
+  input[type=range]:hover::-webkit-slider-thumb {
+    box-shadow: 0 0 10px rgba(0,229,255,0.8);
+  }
+
+  /* Color picker */
+  .color-row {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    margin-bottom: 10px;
+  }
+  .color-swatch {
+    width: 28px; height: 28px;
+    border-radius: 4px;
+    cursor: pointer;
+    border: 2px solid var(--border);
+    overflow: hidden;
+    position: relative;
+    flex-shrink: 0;
+  }
+  .color-swatch input[type=color] {
+    position: absolute; inset: -4px; width: calc(100% + 8px); height: calc(100% + 8px);
+    cursor: pointer; opacity: 0;
+  }
+  .color-preview {
+    width: 100%; height: 100%;
+    pointer-events: none;
+  }
+
+  /* Toggle */
+  .toggle-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    margin-bottom: 10px;
+  }
+  .toggle-label { color: var(--text); font-size: 12px; }
+
+  .toggle {
+    position: relative;
+    width: 36px; height: 20px;
+    cursor: pointer;
+  }
+  .toggle input { opacity: 0; width: 0; height: 0; }
+  .toggle-track {
+    position: absolute; inset: 0;
+    background: var(--border);
+    border-radius: 10px;
+    transition: background 0.2s;
+  }
+  .toggle-thumb {
+    position: absolute;
+    left: 3px; top: 3px;
+    width: 14px; height: 14px;
+    border-radius: 50%;
+    background: var(--text-dim);
+    transition: all 0.2s;
+  }
+  .toggle input:checked + .toggle-track { background: rgba(0,229,255,0.3); }
+  .toggle input:checked ~ .toggle-thumb {
+    left: 19px;
+    background: var(--accent);
+    box-shadow: 0 0 6px rgba(0,229,255,0.6);
+  }
+
+  /* Run button */
+  .run-btn {
+    width: 100%;
+    padding: 11px;
+    background: var(--accent);
+    color: #000;
+    border: none;
+    border-radius: var(--radius);
+    font-family: 'IBM Plex Mono', monospace;
+    font-size: 12px;
+    font-weight: 500;
+    letter-spacing: 0.06em;
+    cursor: pointer;
+    transition: all 0.2s;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+  }
+  .run-btn:hover:not(:disabled) {
+    background: #33ecff;
+    box-shadow: 0 0 20px rgba(0,229,255,0.4);
+  }
+  .run-btn:disabled {
+    opacity: 0.4; cursor: not-allowed;
+  }
+  .run-btn.loading {
+    background: var(--border);
+    color: var(--text-dim);
+    cursor: not-allowed;
+  }
+
+  /* Spinner */
+  @keyframes spin { to { transform: rotate(360deg); } }
+  .spinner {
+    width: 14px; height: 14px;
+    border: 2px solid rgba(255,255,255,0.2);
+    border-top-color: currentColor;
+    border-radius: 50%;
+    animation: spin 0.7s linear infinite;
+  }
+
+  /* Stats */
+  .stats-grid {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 8px;
+  }
+  .stat-card {
+    background: var(--bg);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    padding: 10px;
+  }
+  .stat-val {
+    font-family: 'IBM Plex Mono', monospace;
+    font-size: 20px;
+    font-weight: 500;
+    color: var(--accent);
+    line-height: 1;
+    margin-bottom: 3px;
+  }
+  .stat-lbl {
+    font-size: 10px;
+    color: var(--text-dim);
+    text-transform: uppercase;
+    letter-spacing: 0.08em;
+  }
+
+  /* ── Viewport ── */
+  .viewport {
+    flex: 1;
+    position: relative;
+    overflow: hidden;
+    background:
+      radial-gradient(ellipse at center, #0d1520 0%, var(--bg) 100%);
+    cursor: grab;
+  }
+  .viewport:active { cursor: grabbing; }
+
+  .canvas-container {
+    position: absolute;
+    transform-origin: 0 0;
+    will-change: transform;
+  }
+
+  #imageCanvas {
+    display: block;
+  }
+
+  #overlayCanvas {
+    position: absolute;
+    top: 0; left: 0;
+    pointer-events: none;
+  }
+
+  /* Empty state */
+  .empty-state {
+    position: absolute;
+    inset: 0;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 12px;
+    color: var(--text-dim);
+    pointer-events: none;
+  }
+  .empty-state-icon {
+    font-size: 48px;
+    opacity: 0.3;
+  }
+  .empty-state-text {
+    font-size: 14px;
+    opacity: 0.5;
+  }
+
+  /* Zoom controls */
+  .zoom-controls {
+    position: absolute;
+    bottom: 20px;
+    right: 20px;
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+  }
+  .zoom-btn {
+    width: 36px; height: 36px;
+    background: var(--panel);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    color: var(--text);
+    font-size: 18px;
+    cursor: pointer;
+    display: flex; align-items: center; justify-content: center;
+    transition: all 0.15s;
+    font-family: 'IBM Plex Mono', monospace;
+  }
+  .zoom-btn:hover {
+    background: var(--border);
+    color: var(--accent);
+    border-color: var(--accent);
+  }
+  .zoom-level {
+    background: var(--panel);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    color: var(--text-dim);
+    font-family: 'IBM Plex Mono', monospace;
+    font-size: 10px;
+    text-align: center;
+    padding: 4px 2px;
+    pointer-events: none;
+  }
+
+  /* Progress bar */
+  .progress-bar {
+    height: 2px;
+    background: var(--border);
+    border-radius: 1px;
+    overflow: hidden;
+    margin-top: 8px;
+    display: none;
+  }
+  .progress-bar.visible { display: block; }
+  .progress-fill {
+    height: 100%;
+    background: var(--accent);
+    width: 0%;
+    transition: width 0.3s;
+    box-shadow: 0 0 8px var(--accent);
+  }
+
+  /* Error toast */
+  .toast {
+    position: fixed;
+    bottom: 20px; left: 50%;
+    transform: translateX(-50%) translateY(60px);
+    background: var(--panel);
+    border: 1px solid var(--accent2);
+    color: var(--accent2);
+    padding: 10px 20px;
+    border-radius: var(--radius);
+    font-size: 12px;
+    font-family: 'IBM Plex Mono', monospace;
+    transition: transform 0.3s;
+    z-index: 100;
+    max-width: 400px;
+    text-align: center;
+  }
+  .toast.visible { transform: translateX(-50%) translateY(0); }
+
+  /* Scrollbar */
+  ::-webkit-scrollbar { width: 4px; }
+  ::-webkit-scrollbar-track { background: transparent; }
+  ::-webkit-scrollbar-thumb { background: var(--border); border-radius: 2px; }
+</style>
+</head>
+<body>
+
+<header>
+  <div class="logo">
+    <div class="logo-dot"></div>
+    PrevisionDX BAC Viewer
+  </div>
+  <div class="header-status">
+    <div class="status-dot" id="statusDot"></div>
+    <span id="statusText">Connecting…</span>
+  </div>
+</header>
+
+<div class="app">
+
+  <!-- ── Sidebar ── -->
+  <aside class="sidebar">
+
+    <!-- Upload -->
+    <div class="sidebar-section">
+      <div class="sidebar-label">Input Image</div>
+      <div class="upload-zone" id="uploadZone">
+        <input type="file" id="fileInput" accept=".dcm,.dicom,.jpg,.jpeg,.png">
+        <div class="upload-icon">🩻</div>
+        <div class="upload-text">
+          <strong>Drop file or click</strong>
+          DICOM · JPG · PNG
+        </div>
+      </div>
+      <div class="file-info" id="fileInfo">
+        <span>📄</span>
+        <span id="fileName" style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;"></span>
+      </div>
+    </div>
+
+    <!-- Inference settings -->
+    <div class="sidebar-section">
+      <div class="sidebar-label">Inference</div>
+
+      <div class="control-row">
+        <span class="control-label">Confidence</span>
+        <span class="control-value" id="confVal">0.25</span>
+      </div>
+      <input type="range" id="confSlider" min="0.05" max="0.95" step="0.05" value="0.25">
+
+      <button class="run-btn" id="runBtn" disabled>
+        <span id="runBtnText">RUN DETECTION</span>
+      </button>
+
+      <div class="progress-bar" id="progressBar">
+        <div class="progress-fill" id="progressFill"></div>
+      </div>
+    </div>
+
+    <!-- Overlay settings -->
+    <div class="sidebar-section">
+      <div class="sidebar-label">Overlay</div>
+
+      <div class="toggle-row">
+        <span class="toggle-label">Show Findings</span>
+        <label class="toggle">
+          <input type="checkbox" id="showFindings" checked>
+          <div class="toggle-track"></div>
+          <div class="toggle-thumb"></div>
+        </label>
+      </div>
+
+      <div class="toggle-row">
+        <span class="toggle-label">Show ROI Border</span>
+        <label class="toggle">
+          <input type="checkbox" id="showROI">
+          <div class="toggle-track"></div>
+          <div class="toggle-thumb"></div>
+        </label>
+      </div>
+
+      <div class="control-row" style="margin-top:4px;">
+        <span class="control-label">Fill Color</span>
+        <div class="color-row" style="margin:0;">
+          <div class="color-swatch">
+            <div class="color-preview" id="colorPreview" style="background:#00e5ff;"></div>
+            <input type="color" id="colorPicker" value="#00e5ff">
+          </div>
+        </div>
+      </div>
+
+      <div class="control-row">
+        <span class="control-label">Opacity</span>
+        <span class="control-value" id="opacityVal">25%</span>
+      </div>
+      <input type="range" id="opacitySlider" min="5" max="90" step="5" value="25">
+    </div>
+
+    <!-- Results -->
+    <div class="sidebar-section">
+      <div class="sidebar-label">Results</div>
+      <div class="stats-grid">
+        <div class="stat-card">
+          <div class="stat-val" id="statDetections">—</div>
+          <div class="stat-lbl">Findings</div>
+        </div>
+        <div class="stat-card">
+          <div class="stat-val" id="statPatches">—</div>
+          <div class="stat-lbl">Patches</div>
+        </div>
+        <div class="stat-card">
+          <div class="stat-val" id="statWidth">—</div>
+          <div class="stat-lbl">Width px</div>
+        </div>
+        <div class="stat-card">
+          <div class="stat-val" id="statHeight">—</div>
+          <div class="stat-lbl">Height px</div>
+        </div>
+      </div>
+    </div>
+
+  </aside>
+
+  <!-- ── Viewport ── -->
+  <main class="viewport" id="viewport">
+
+    <div class="empty-state" id="emptyState">
+      <div class="empty-state-icon">🩻</div>
+      <div class="empty-state-text">Load a DICOM or JPG to begin</div>
+    </div>
+
+    <div class="canvas-container" id="canvasContainer" style="display:none;">
+      <canvas id="imageCanvas"></canvas>
+      <canvas id="overlayCanvas"></canvas>
+    </div>
+
+    <!-- Zoom controls -->
+    <div class="zoom-controls">
+      <button class="zoom-btn" id="zoomIn">+</button>
+      <div class="zoom-level" id="zoomLevel">100%</div>
+      <button class="zoom-btn" id="zoomOut">−</button>
+      <button class="zoom-btn" id="zoomFit" title="Fit to screen" style="font-size:12px;">⊡</button>
+    </div>
+  </main>
+
+</div>
+
+<div class="toast" id="toast"></div>
+
+<script>
+const API = '';
+
+// ── State ────────────────────────────────────────────────────────────────────
+let currentFile = null;
+let currentImage = null;       // HTMLImageElement
+let currentResult = null;      // last detection result
+let overlayColor = '#00e5ff';
+let overlayOpacity = 0.25;
+
+// ── Pan/Zoom state ───────────────────────────────────────────────────────────
+let scale = 1, offsetX = 0, offsetY = 0;
+let isPanning = false, startX = 0, startY = 0;
+
+// ── DOM refs ─────────────────────────────────────────────────────────────────
+const viewport        = document.getElementById('viewport');
+const canvasContainer = document.getElementById('canvasContainer');
+const imageCanvas     = document.getElementById('imageCanvas');
+const overlayCanvas   = document.getElementById('overlayCanvas');
+const imgCtx          = imageCanvas.getContext('2d');
+const ovCtx           = overlayCanvas.getContext('2d');
+const emptyState      = document.getElementById('emptyState');
+const fileInput       = document.getElementById('fileInput');
+const uploadZone      = document.getElementById('uploadZone');
+const fileInfo        = document.getElementById('fileInfo');
+const fileName        = document.getElementById('fileName');
+const runBtn          = document.getElementById('runBtn');
+const runBtnText      = document.getElementById('runBtnText');
+const confSlider      = document.getElementById('confSlider');
+const confVal         = document.getElementById('confVal');
+const opacitySlider   = document.getElementById('opacitySlider');
+const opacityVal      = document.getElementById('opacityVal');
+const colorPicker     = document.getElementById('colorPicker');
+const colorPreview    = document.getElementById('colorPreview');
+const showFindings    = document.getElementById('showFindings');
+const showROI         = document.getElementById('showROI');
+const progressBar     = document.getElementById('progressBar');
+const progressFill    = document.getElementById('progressFill');
+const toast           = document.getElementById('toast');
+const statusDot       = document.getElementById('statusDot');
+const statusText      = document.getElementById('statusText');
+const zoomLevel       = document.getElementById('zoomLevel');
+
+// ── Server health ─────────────────────────────────────────────────────────────
+async function checkHealth() {
+  try {
+    const r = await fetch(`${API}/health`, { signal: AbortSignal.timeout(3000) });
+    if (r.ok) {
+      statusDot.className = 'status-dot online';
+      statusText.textContent = 'Server online';
+    } else throw new Error();
+  } catch {
+    statusDot.className = 'status-dot error';
+    statusText.textContent = 'Server offline';
+  }
+}
+checkHealth();
+setInterval(checkHealth, 10000);
+
+// ── File handling ─────────────────────────────────────────────────────────────
+fileInput.addEventListener('change', e => {
+  if (e.target.files[0]) loadFile(e.target.files[0]);
+});
+uploadZone.addEventListener('dragover', e => { e.preventDefault(); uploadZone.classList.add('dragover'); });
+uploadZone.addEventListener('dragleave', () => uploadZone.classList.remove('dragover'));
+uploadZone.addEventListener('drop', e => {
+  e.preventDefault();
+  uploadZone.classList.remove('dragover');
+  if (e.dataTransfer.files[0]) loadFile(e.dataTransfer.files[0]);
+});
+
+function loadFile(file) {
+  currentFile = file;
+  fileName.textContent = file.name;
+  fileInfo.classList.add('visible');
+  runBtn.disabled = false;
+
+  const ext = file.name.split('.').pop().toLowerCase();
+  if (['jpg', 'jpeg', 'png'].includes(ext)) {
+    const url = URL.createObjectURL(file);
+    const img = new Image();
+    img.onload = () => {
+      currentImage = img;
+      showImage(img);
+    };
+    img.src = url;
+  } else {
+    // DICOM: send to backend for rendering, display a placeholder
+    currentImage = null;
+    showDicomPlaceholder();
+  }
+
+  // Clear previous results
+  currentResult = null;
+  clearOverlay();
+  resetStats();
+}
+
+function showDicomPlaceholder() {
+  emptyState.style.display = 'none';
+  canvasContainer.style.display = 'none';
+  emptyState.style.display = 'flex';
+  emptyState.querySelector('.empty-state-icon').textContent = '🩻';
+  emptyState.querySelector('.empty-state-text').textContent = 'DICOM loaded — run detection to view';
+}
+
+function showImage(img) {
+  emptyState.style.display = 'none';
+  canvasContainer.style.display = 'block';
+
+  imageCanvas.width    = img.width;
+  imageCanvas.height   = img.height;
+  overlayCanvas.width  = img.width;
+  overlayCanvas.height = img.height;
+
+  imgCtx.drawImage(img, 0, 0);
+  fitToViewport(img.width, img.height);
+  console.log('Image loaded:', img.width, 'x', img.height);
+}
+
+// ── Run Detection ─────────────────────────────────────────────────────────────
+runBtn.addEventListener('click', async () => {
+  if (!currentFile) return;
+
+  runBtn.disabled = true;
+  runBtn.classList.add('loading');
+  runBtnText.innerHTML = '<div class="spinner"></div> Running…';
+  progressBar.classList.add('visible');
+  animateProgress();
+
+  try {
+    const formData = new FormData();
+    formData.append('file', currentFile);
+    formData.append('confidence', confSlider.value);
+
+    let r;
+    try {
+      r = await fetch(`${API}/detect`, { method: 'POST', body: formData });
+    } catch (fetchErr) {
+      throw new Error(`Cannot reach server at localhost:8000 — is it running? (${fetchErr.message})`);
+    }
+    if (!r.ok) {
+      const err = await r.json().catch(() => ({ detail: r.statusText }));
+      throw new Error(`Server error ${r.status}: ${err.detail || r.statusText}`);
+    }
+
+    currentResult = await r.json();
+    progressFill.style.width = '100%';
+
+    // If we didn't have image dimensions (DICOM), show placeholder image with correct size
+    if (!currentImage) {
+      emptyState.style.display = 'none';
+      canvasContainer.style.display = 'block';
+      imageCanvas.width  = currentResult.image_width;
+      imageCanvas.height = currentResult.image_height;
+      overlayCanvas.width  = currentResult.image_width;
+      overlayCanvas.height = currentResult.image_height;
+
+      // Draw a medical-looking grey background for DICOM
+      imgCtx.fillStyle = '#111';
+      imgCtx.fillRect(0, 0, imageCanvas.width, imageCanvas.height);
+      imgCtx.fillStyle = '#888';
+      imgCtx.font = '16px IBM Plex Mono';
+      imgCtx.textAlign = 'center';
+      imgCtx.fillText('DICOM image rendering requires backend preview endpoint', imageCanvas.width/2, imageCanvas.height/2);
+      fitToViewport(currentResult.image_width, currentResult.image_height);
+    }
+
+    // Update stats
+    document.getElementById('statDetections').textContent = currentResult.detections.length;
+    document.getElementById('statPatches').textContent    = currentResult.num_patches;
+    document.getElementById('statWidth').textContent      = currentResult.image_width;
+    document.getElementById('statHeight').textContent     = currentResult.image_height;
+
+    // Ensure overlay canvas matches image canvas exactly
+    overlayCanvas.width  = currentResult.image_width;
+    overlayCanvas.height = currentResult.image_height;
+
+    console.log('Detections:', currentResult.detections.length);
+    console.log('Sample:', JSON.stringify(currentResult.detections[0]));
+    console.log('Canvas:', overlayCanvas.width, overlayCanvas.height);
+
+    drawOverlay();
+
+  } catch (e) {
+    showToast(e.message);
+  } finally {
+    setTimeout(() => { progressBar.classList.remove('visible'); progressFill.style.width = '0%'; }, 600);
+    runBtn.disabled = false;
+    runBtn.classList.remove('loading');
+    runBtnText.textContent = 'RUN DETECTION';
+  }
+});
+
+function animateProgress() {
+  let w = 0;
+  const iv = setInterval(() => {
+    w = Math.min(w + Math.random() * 8, 88);
+    progressFill.style.width = w + '%';
+    if (!runBtn.classList.contains('loading')) clearInterval(iv);
+  }, 200);
+}
+
+// ── Overlay drawing ───────────────────────────────────────────────────────────
+function drawOverlay() {
+  ovCtx.clearRect(0, 0, overlayCanvas.width, overlayCanvas.height);
+  if (!currentResult || !currentResult.detections) return;
+
+  console.log('drawOverlay called, detections:', currentResult.detections.length, 'visible:', showFindings.checked);
+
+  const visible = showFindings.checked;
+  const showRoi = showROI.checked;
+
+  // Draw ROI border
+  if (showRoi && currentResult.roi) {
+    const { x1, y1, x2, y2 } = currentResult.roi;
+    ovCtx.strokeStyle = 'rgba(255,180,0,0.8)';
+    ovCtx.lineWidth = 3;
+    ovCtx.setLineDash([8, 4]);
+    ovCtx.strokeRect(x1, y1, x2 - x1, y2 - y1);
+    ovCtx.setLineDash([]);
+  }
+
+  if (!visible || currentResult.detections.length === 0) return;
+
+  // Parse hex color to r,g,b
+  const hex = overlayColor;
+  const r = parseInt(hex.slice(1,3), 16);
+  const g = parseInt(hex.slice(3,5), 16);
+  const b = parseInt(hex.slice(5,7), 16);
+
+  for (const det of currentResult.detections) {
+    const pts = det.points;  // [{x,y}, {x,y}, {x,y}, {x,y}]
+    if (!pts || pts.length < 4) continue;
+
+    ovCtx.beginPath();
+    ovCtx.moveTo(pts[0].x, pts[0].y);
+    ovCtx.lineTo(pts[1].x, pts[1].y);
+    ovCtx.lineTo(pts[2].x, pts[2].y);
+    ovCtx.lineTo(pts[3].x, pts[3].y);
+    ovCtx.closePath();
+
+    // Filled polygon
+    ovCtx.fillStyle = `rgba(${r},${g},${b},${overlayOpacity})`;
+    ovCtx.fill();
+
+    // Border
+    ovCtx.strokeStyle = `rgba(${r},${g},${b},0.95)`;
+    ovCtx.lineWidth = 2;
+    ovCtx.stroke();
+  }
+
+  console.log('drawOverlay done');
+}
+
+function clearOverlay() {
+  ovCtx.clearRect(0, 0, overlayCanvas.width, overlayCanvas.height);
+}
+
+// ── Controls ──────────────────────────────────────────────────────────────────
+confSlider.addEventListener('input', () => { confVal.textContent = confSlider.value; });
+
+opacitySlider.addEventListener('input', () => {
+  overlayOpacity = opacitySlider.value / 100;
+  opacityVal.textContent = opacitySlider.value + '%';
+  drawOverlay();
+});
+
+colorPicker.addEventListener('input', () => {
+  overlayColor = colorPicker.value;
+  colorPreview.style.background = overlayColor;
+  drawOverlay();
+});
+
+showFindings.addEventListener('change', drawOverlay);
+showROI.addEventListener('change', drawOverlay);
+
+// ── Pan & Zoom ────────────────────────────────────────────────────────────────
+function applyTransform() {
+  canvasContainer.style.transform = `translate(${offsetX}px, ${offsetY}px) scale(${scale})`;
+  zoomLevel.textContent = Math.round(scale * 100) + '%';
+}
+
+function fitToViewport(imgW, imgH) {
+  const vw = viewport.clientWidth - 40;
+  const vh = viewport.clientHeight - 40;
+  scale = Math.min(vw / imgW, vh / imgH, 1);
+  offsetX = (viewport.clientWidth  - imgW * scale) / 2;
+  offsetY = (viewport.clientHeight - imgH * scale) / 2;
+  applyTransform();
+}
+
+// Mouse wheel zoom
+viewport.addEventListener('wheel', e => {
+  e.preventDefault();
+  const rect = viewport.getBoundingClientRect();
+  // Cursor position relative to viewport
+  const mx = e.clientX - rect.left;
+  const my = e.clientY - rect.top;
+
+  const factor = e.deltaY < 0 ? 1.12 : 1 / 1.12;
+  const newScale = Math.max(0.05, Math.min(scale * factor, 32));
+
+  // Keep the point under the cursor fixed:
+  // worldX = (mx - offsetX) / scale  →  must equal  (mx - newOffsetX) / newScale
+  offsetX = mx - (mx - offsetX) * (newScale / scale);
+  offsetY = my - (my - offsetY) * (newScale / scale);
+  scale = newScale;
+  applyTransform();
+}, { passive: false });
+
+// Pan
+viewport.addEventListener('mousedown', e => {
+  if (e.button !== 0) return;
+  isPanning = true;
+  startX = e.clientX - offsetX;
+  startY = e.clientY - offsetY;
+  viewport.style.cursor = 'grabbing';
+});
+window.addEventListener('mousemove', e => {
+  if (!isPanning) return;
+  offsetX = e.clientX - startX;
+  offsetY = e.clientY - startY;
+  applyTransform();
+});
+window.addEventListener('mouseup', () => {
+  isPanning = false;
+  viewport.style.cursor = 'grab';
+});
+
+// Touch pinch-zoom
+let lastDist = null;
+viewport.addEventListener('touchmove', e => {
+  if (e.touches.length === 2) {
+    e.preventDefault();
+    const dx = e.touches[0].clientX - e.touches[1].clientX;
+    const dy = e.touches[0].clientY - e.touches[1].clientY;
+    const dist = Math.sqrt(dx*dx + dy*dy);
+    if (lastDist) {
+      const delta = dist / lastDist;
+      scale = Math.max(0.05, Math.min(scale * delta, 32));
+      applyTransform();
+    }
+    lastDist = dist;
+  }
+}, { passive: false });
+viewport.addEventListener('touchend', () => { lastDist = null; });
+
+// Zoom buttons
+document.getElementById('zoomIn').addEventListener('click', () => {
+  scale = Math.min(scale * 1.25, 32);
+  applyTransform();
+});
+document.getElementById('zoomOut').addEventListener('click', () => {
+  scale = Math.max(scale / 1.25, 0.05);
+  applyTransform();
+});
+document.getElementById('zoomFit').addEventListener('click', () => {
+  if (imageCanvas.width > 0) fitToViewport(imageCanvas.width, imageCanvas.height);
+});
+
+// ── Helpers ───────────────────────────────────────────────────────────────────
+function resetStats() {
+  ['statDetections','statPatches','statWidth','statHeight'].forEach(id => {
+    document.getElementById(id).textContent = '—';
+  });
+}
+
+function showToast(msg) {
+  toast.textContent = msg;
+  toast.classList.add('visible');
+  setTimeout(() => toast.classList.remove('visible'), 4000);
+}
+</script>
+</body>
+</html>
